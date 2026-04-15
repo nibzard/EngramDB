@@ -1,7 +1,7 @@
 //! Mock embedding generation for testing and fallback
 //!
-//! This module provides functions to generate random embeddings
-//! when a real embedding model is not available.
+//! This module provides functions and mock models to generate random embeddings
+//! when a real embedding model is not available or for testing purposes.
 
 use super::core;
 use rand::{thread_rng, Rng, SeedableRng};

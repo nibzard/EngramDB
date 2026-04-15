@@ -204,6 +204,7 @@ fn main() -> std::result::Result<(), ExampleError> {
         algorithm: VectorAlgorithm::MultiVector,
         hnsw: None,
         multi_vector: Some(MultiVectorIndexConfig::default()),
+        hnsw_multi_vector: None,
     };
 
     let db_config = DatabaseConfig {

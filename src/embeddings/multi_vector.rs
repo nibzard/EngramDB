@@ -36,7 +36,31 @@ pub enum MultiVectorError {
     QuantizationError(String),
 }
 
+impl<'a> IntoIterator for &'a MultiVectorEmbedding {
+    type Item = &'a Vec<f32>;
+    type IntoIter = std::slice::Iter<'a, Vec<f32>>;
+    
+    fn into_iter(self) -> Self::IntoIter {
+        self.vectors.iter()
+    }
+}
+
 impl MultiVectorEmbedding {
+    /// Get the number of vectors in this embedding
+    pub fn len(&self) -> usize {
+        self.vectors.len()
+    }
+    
+    /// Check if this embedding is empty
+    pub fn is_empty(&self) -> bool {
+        self.vectors.is_empty()
+    }
+    
+    /// Get an iterator over the vectors
+    pub fn iter(&self) -> impl Iterator<Item = &Vec<f32>> {
+        self.vectors.iter()
+    }
+    
     /// Create a new multi-vector embedding from a collection of vectors
     pub fn new(vectors: Vec<Vec<f32>>) -> Result<Self, MultiVectorError> {
         if vectors.is_empty() {

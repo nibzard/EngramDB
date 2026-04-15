@@ -25,6 +25,10 @@ EngramDB is a specialized database designed for agent memory management. It enab
 - **First-class Python Bindings**: Seamless integration with ML/AI applications
 - **Web Interface**: Browser-based visualization and interaction
 - **RESTful API Server**: HTTP-based API with OpenAPI specification for easy integration
+- **Inspector Dashboard**: Chrome DevTools-like monitoring for real-time insights and performance metrics
+  - **CLI Integration**: Built-in support via `--inspector-port` flag
+  - **Web Interface**: Standalone visualization dashboard
+  - **Real-time Metrics**: Track operations, memory usage, and background tasks
 
 ## Getting Started
 
@@ -163,6 +167,34 @@ ENGRAMDB_API_PORT=9000 ENGRAMDB_API_HOST=127.0.0.1 ENGRAMDB_JWT_SECRET=mysecretk
 ```
 
 The OpenAPI specification is available at `/openapi.yaml`, and Swagger UI documentation can be accessed at `/swagger` when the server is running.
+
+#### Inspector Dashboard
+
+EngramDB includes a Chrome DevTools-style inspector dashboard for monitoring and visualizing your database operations, performance, and structure.
+
+**Using the CLI with command-line flag:**
+```bash
+cargo run --bin engramdb-cli -- --inspector-port 9000
+```
+
+**Using the CLI with environment variable:**
+```bash
+ENGRAMDB_INSPECTOR_PORT=9000 cargo run --bin engramdb-cli
+```
+
+**Using the web-based interface:**
+```bash
+./web/run_inspector.sh
+```
+
+Visit http://localhost:8000 (or whichever port you specified) in your browser to access the dashboard with:
+
+- **Real-time Operation Metrics**: Track database operations, timing, and success rates
+- **Vector Index Visualization**: Visual representation of your vector space and connections
+- **Memory Usage Monitoring**: Analyze memory consumption across components
+- **Background Task Management**: Monitor and manage sleep-time compute operations
+- **Performance Analysis**: View operation histories, durations, and bottlenecks
+- **Historical Metrics**: Track system performance over time
 
 ## Usage Examples
 

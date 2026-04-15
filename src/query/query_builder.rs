@@ -32,6 +32,9 @@ pub struct QueryBuilder {
 
     /// IDs to exclude from results
     exclude_ids: Vec<Uuid>,
+
+    /// Prefer summary nodes in search results
+    prefer_summaries: bool,
 }
 
 impl Default for QueryBuilder {
@@ -51,6 +54,7 @@ impl QueryBuilder {
             temporal_filters: Vec::new(),
             include_ids: None,
             exclude_ids: Vec::new(),
+            prefer_summaries: false,
         }
     }
 
@@ -152,6 +156,20 @@ impl QueryBuilder {
         self
     }
 
+    /// Sets whether to prefer summary nodes in search results
+    ///
+    /// # Arguments
+    ///
+    /// * `prefer` - Whether to prioritize summary nodes
+    ///
+    /// # Returns
+    ///
+    /// Self for method chaining
+    pub fn prefer_summaries(mut self, prefer: bool) -> Self {
+        self.prefer_summaries = prefer;
+        self
+    }
+
     /// Executes the query against a vector index and a set of memory nodes
     ///
     /// # Arguments
@@ -225,6 +243,30 @@ impl QueryBuilder {
             // Check if we've reached the limit
             if result_nodes.len() >= self.limit {
                 break;
+            }
+        }
+
+        // If prefer_summaries is set, prioritize summary nodes
+        if self.prefer_summaries {
+            // Sort nodes to put summary nodes first, while maintaining original order
+            result_nodes.sort_by(|a, b| {
+                // Check if a is a summary node
+                let a_is_summary = matches!(a.node_type(), crate::core::MemoryNodeType::Summary);
+
+                // Check if b is a summary node
+                let b_is_summary = matches!(b.node_type(), crate::core::MemoryNodeType::Summary);
+
+                // Priority order: summary nodes first, then keep original order
+                match (a_is_summary, b_is_summary) {
+                    (true, false) => std::cmp::Ordering::Less,
+                    (false, true) => std::cmp::Ordering::Greater,
+                    _ => std::cmp::Ordering::Equal,
+                }
+            });
+
+            // If we have too many results, trim them back to the limit
+            if result_nodes.len() > self.limit {
+                result_nodes.truncate(self.limit);
             }
         }
 

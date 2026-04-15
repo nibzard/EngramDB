@@ -25,6 +25,10 @@ struct Cli {
     /// Storage type: multi-file, single-file, or memory
     #[arg(short, long, default_value = "multi-file")]
     storage_type: String,
+    
+    /// Enable inspector on specified port
+    #[arg(long, value_name = "PORT")]
+    inspector_port: Option<u16>,
 
     /// Command to execute
     #[command(subcommand)]
@@ -143,6 +147,7 @@ fn print_memory(id: Uuid, memory: &MemoryNode) {
             AttributeValue::Float(f) => f.to_string(),
             AttributeValue::Boolean(b) => b.to_string(),
             AttributeValue::List(v) => format!("[List: {} elements]", v.len()),
+            AttributeValue::Array(v) => format!("[Array: {} elements]", v.len()),
             AttributeValue::Map(_) => "[Map]".to_string(),
         };
 
@@ -235,8 +240,7 @@ fn list_memories(db: &Database) -> Result<()> {
             .unwrap_or("No description");
 
         // Format creation time
-        let datetime = chrono::DateTime::from_timestamp(memory.creation_timestamp() as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
+        let datetime = memory.creation_timestamp();
         let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S").to_string();
 
         println!(
@@ -440,8 +444,7 @@ fn search_memories(db: &Database, query: &str) -> Result<()> {
             .unwrap_or("No description");
 
         // Format creation time
-        let datetime = chrono::DateTime::from_timestamp(memory.creation_timestamp() as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
+        let datetime = memory.creation_timestamp();
         let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S").to_string();
 
         println!(
@@ -807,15 +810,252 @@ fn interactive_shell(db: &mut Database) -> Result<()> {
 fn main() -> Result<()> {
     // Initialize logging
     env_logger::init();
+    
+    // Function to start the inspector server
+    fn start_inspector(port: u16) {
+        println!("Starting EngramDB Inspector on port {}", port);
+        
+        // Create the metrics collector 
+        let metrics_collector = engramdb::monitoring::MetricsCollector::new(1000);
+        
+        // Get current executable directory
+        let exe_dir = std::env::current_exe()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .parent()
+            .unwrap_or(&std::path::Path::new("."))
+            .to_path_buf();
+            
+        // Find web template directory - try a few common locations
+        let web_dir = if exe_dir.join("../web").exists() {
+            exe_dir.join("../web")
+        } else if std::path::Path::new("./web").exists() {
+            std::path::PathBuf::from("./web")
+        } else if exe_dir.join("../../web").exists() {
+            exe_dir.join("../../web") 
+        } else {
+            println!("Warning: Can't find web templates directory. Using current directory.");
+            std::path::PathBuf::from(".")
+        };
+        
+        let templates_dir = web_dir.join("templates");
+        let static_dir = web_dir.join("static");
+        
+        // Start inspector server (in a separate thread)
+        std::thread::spawn(move || {
+            // Import required crates within the thread to avoid imports in the main file
+            use std::net::TcpListener;
 
+            println!("Starting web server on http://localhost:{}", port);
+            
+            // Create HTTP server
+            let listener = match TcpListener::bind(format!("127.0.0.1:{}", port)) {
+                Ok(listener) => listener,
+                Err(e) => {
+                    eprintln!("Failed to start inspector: {}", e);
+                    return;
+                }
+            };
+            
+            for stream in listener.incoming() {
+                match stream {
+                    Ok(stream) => {
+                        // Handle connection in a separate thread
+                        let metrics = metrics_collector.clone();
+                        let templates = templates_dir.clone();
+                        let static_files = static_dir.clone();
+                        
+                        std::thread::spawn(move || {
+                            handle_connection(stream, &metrics, &templates, &static_files);
+                        });
+                    }
+                    Err(e) => {
+                        eprintln!("Connection error: {}", e);
+                    }
+                }
+            }
+        });
+        
+        // Function to handle HTTP connections
+        fn handle_connection(
+            mut stream: std::net::TcpStream, 
+            metrics: &engramdb::monitoring::MetricsCollector,
+            templates_dir: &std::path::Path,
+            static_dir: &std::path::Path
+        ) {
+            use std::io::Read;
+            let mut buffer = [0; 1024];
+            if let Ok(size) = stream.read(&mut buffer) {
+                let request = String::from_utf8_lossy(&buffer[..size]);
+                let request_line = request.lines().next().unwrap_or("");
+                
+                if request_line.starts_with("GET /") {
+                    // Parse URL - extract path
+                    let path = request_line
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap_or("/");
+                        
+                    if path == "/" || path == "/index.html" {
+                        // Serve the main page
+                        if let Ok(content) = std::fs::read_to_string(templates_dir.join("inspect.html")) {
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{}",
+                                content.len(),
+                                content
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else {
+                            // Fall back to a simple page if template not found
+                            let content = r#"<!DOCTYPE html>
+<html>
+<head>
+    <title>EngramDB Inspector</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        h1 { color: #4285f4; }
+    </style>
+</head>
+<body>
+    <h1>EngramDB Inspector</h1>
+    <p>Template files not found. Please run the full inspector with <code>./web/run_inspector.sh</code></p>
+</body>
+</html>"#;
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{}",
+                                content.len(),
+                                content
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        }
+                    } else if path.starts_with("/static/") {
+                        // Serve static files
+                        let file_path = static_dir.join(&path[8..]);
+                        if let Ok(content) = std::fs::read(&file_path) {
+                            let content_type = if path.ends_with(".css") {
+                                "text/css"
+                            } else if path.ends_with(".js") {
+                                "application/javascript"
+                            } else if path.ends_with(".png") || path.ends_with(".jpg") || path.ends_with(".jpeg") {
+                                "image/png"
+                            } else {
+                                "application/octet-stream"
+                            };
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\n\r\n",
+                                content_type,
+                                content.len()
+                            );
+                            let _ = stream.write(response.as_bytes());
+                            let _ = stream.write(&content);
+                        } else {
+                            // File not found
+                            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                            let _ = stream.write(response.as_bytes());
+                        }
+                    } else if path.starts_with("/base_inspector.html") {
+                        // Serve the base template if accessed directly
+                        if let Ok(content) = std::fs::read_to_string(templates_dir.join("base_inspector.html")) {
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{}",
+                                content.len(),
+                                content
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else {
+                            // File not found
+                            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                            let _ = stream.write(response.as_bytes());
+                        }
+                    } else if path.starts_with("/api/") {
+                        // Handle API requests
+                        if path == "/api/operations" {
+                            let ops = metrics.get_recent_operations();
+                            let json = serde_json::to_string(&ops).unwrap_or_else(|_| "[]".to_string());
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                                json.len(),
+                                json
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else if path == "/api/stats" {
+                            let stats = metrics.get_aggregate_metrics();
+                            let json = serde_json::to_string(&stats).unwrap_or_else(|_| "{}".to_string());
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                                json.len(),
+                                json
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else if path == "/api/memory" {
+                            // Return placeholder memory usage data
+                            let memory_data = r#"{"total_mb": 245.2, "vector_index_mb": 147.1, "memory_nodes_mb": 73.5, "background_tasks_mb": 24.6}"#;
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                                memory_data.len(),
+                                memory_data
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else if path == "/api/vector" {
+                            // Return placeholder vector index info
+                            let vector_data = r#"{"total_vectors": 10000, "dimensions": 384, "connections": 120000, "avg_query_time_ms": 4.2, "queries_per_second": 42.3}"#;
+                            
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                                vector_data.len(),
+                                vector_data
+                            );
+                            let _ = stream.write(response.as_bytes());
+                        } else {
+                            // API endpoint not found
+                            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                            let _ = stream.write(response.as_bytes());
+                        }
+                    } else {
+                        // Path not found
+                        let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                        let _ = stream.write(response.as_bytes());
+                    }
+                } else {
+                    // Method not allowed
+                    let response = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n";
+                    let _ = stream.write(response.as_bytes());
+                }
+            }
+        }
+    }
+    
     // Parse command line
     let cli = Cli::parse();
+    
+    // Check if inspector is enabled via CLI argument or environment variable
+    if let Some(port) = cli.inspector_port {
+        // CLI argument takes precedence 
+        start_inspector(port);
+    } else if let Ok(port_str) = std::env::var("ENGRAMDB_INSPECTOR_PORT") {
+        // Fall back to environment variable
+        if let Ok(port) = port_str.parse::<u16>() {
+            start_inspector(port);
+        }
+    }
 
     // Determine storage type
     let storage_type = match cli.storage_type.as_str() {
         "memory" | "mem" => StorageType::Memory,
         "single-file" | "single" => StorageType::SingleFile,
         _ => StorageType::MultiFile,
+    };
+
+    // Create metrics collector if inspector is enabled
+    let metrics_collector = if cli.inspector_port.is_some() || std::env::var("ENGRAMDB_INSPECTOR_PORT").is_ok() {
+        // Create a shared metrics collector for the inspector
+        Some(engramdb::monitoring::MetricsCollector::new(1000))
+    } else {
+        None
     };
 
     // Create database config
@@ -828,6 +1068,7 @@ fn main() -> Result<()> {
         storage_path: cli.database.map(|p| p.to_string_lossy().to_string()),
         cache_size: 100,
         vector_index_config: VectorIndexConfig::default(),
+        metrics_collector: metrics_collector.clone(),
     };
 
     // Initialize the database

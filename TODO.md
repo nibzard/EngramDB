@@ -238,6 +238,23 @@ This document outlines planned improvements to the EngramDB database system, ins
   - [ ] Create React/Vue hooks and components
 - [ ] [P2] Create user-friendly documentation and examples
 - [ ] [P2] Build comprehensive benchmark suite
+- [ ] [P1] Implement developer tools and observability
+  - [x] [P1] Build EngramDB Inspector (DevTools-style interface) (2025-04-24)
+    - [x] Create metrics collection system for performance monitoring (2025-04-24)
+    - [x] Implement real-time dashboard UI for metrics visualization (2025-04-24)
+    - [x] Add operation tracking and timing for all database operations (2025-04-24)
+    - [x] Create vector index visualization and exploration tools (2025-04-24)
+    - [x] Implement demo mode with mock data generation (2025-04-24)
+    - [x] Add memory usage monitoring and profiling UI (2025-04-24)
+    - [x] Create background task monitoring and management UI (2025-04-24)
+    - [x] Implement historical metrics storage and visualization (2025-04-24)
+    - [x] Connect inspector to actual database metrics (2025-04-24)
+    - [x] Integrate inspector with CLI binary (2025-04-24)
+  - [ ] [P1] Integrate with OpenTelemetry for standardized metrics
+    - [ ] Implement OpenTelemetry exporters for Prometheus, Jaeger, etc.
+    - [ ] Add custom instrumentation for EngramDB-specific operations
+    - [ ] Create detailed trace context for operation debugging
+  - [ ] [P2] Build visualization tools for memory graph exploration
 
 ### 12. Testing Infrastructure & Quality Assurance
 

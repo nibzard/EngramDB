@@ -1,0 +1,387 @@
+{% extends "base_inspector.html" %}
+
+{% block title %}EngramDB Inspector{% endblock %}
+
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="/static/css/inspector.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="/static/js/inspector.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="inspector-container">
+  <div class="inspector-sidebar">
+    <h3>EngramDB Inspector</h3>
+    <ul class="nav-menu">
+      <li class="nav-item active" data-target="dashboard">Dashboard</li>
+      <li class="nav-item" data-target="operations">Operations</li>
+      <li class="nav-item" data-target="vector-index">Vector Index</li>
+      <li class="nav-item" data-target="background-tasks">Background Tasks</li>
+      <li class="nav-item" data-target="memory-usage">Memory Usage</li>
+      <li class="nav-item" data-target="settings">Settings</li>
+    </ul>
+  </div>
+  
+  <div class="inspector-content">
+    <!-- Dashboard Panel -->
+    <div class="panel active" id="dashboard-panel">
+      <h2>System Overview</h2>
+      <div class="dashboard-grid">
+        <div class="metric-card">
+          <h3>Memory Nodes</h3>
+          <div class="metric-value" id="memory-node-count">-</div>
+          <div class="metric-chart">
+            <canvas id="memory-nodes-chart"></canvas>
+          </div>
+        </div>
+        
+        <div class="metric-card">
+          <h3>Vector Operations</h3>
+          <div class="metric-value" id="vector-ops-per-second">-</div>
+          <div class="metric-chart">
+            <canvas id="vector-ops-chart"></canvas>
+          </div>
+        </div>
+        
+        <div class="metric-card">
+          <h3>Memory Usage</h3>
+          <div class="metric-value" id="memory-usage-value">-</div>
+          <div class="metric-chart">
+            <canvas id="memory-usage-chart"></canvas>
+          </div>
+        </div>
+        
+        <div class="metric-card">
+          <h3>Background Tasks</h3>
+          <div class="metric-value" id="background-tasks-count">-</div>
+          <div class="metric-chart">
+            <canvas id="background-tasks-chart"></canvas>
+          </div>
+        </div>
+      </div>
+      
+      <div class="recent-activity">
+        <h3>Recent Activity</h3>
+        <table class="activity-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Operation</th>
+              <th>Duration</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="recent-activity-body">
+            <!-- Filled dynamically with JavaScript -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <!-- Operations Panel -->
+    <div class="panel" id="operations-panel">
+      <h2>Operations</h2>
+      <div class="operation-filters">
+        <select id="operation-type-filter">
+          <option value="all">All Operations</option>
+          <option value="VectorSearch">Vector Search</option>
+          <option value="MemoryNodeCreate">Memory Node Create</option>
+          <option value="MemoryNodeUpdate">Memory Node Update</option>
+          <option value="MemoryNodeDelete">Memory Node Delete</option>
+          <option value="MemoryNodeRead">Memory Node Read</option>
+          <option value="DatabaseSave">Database Save</option>
+          <option value="DatabaseLoad">Database Load</option>
+          <option value="EmbeddingGeneration">Embedding Generation</option>
+          <option value="BackgroundTask">Background Task</option>
+          <option value="ConnectionCreate">Connection Create</option>
+          <option value="ConnectionDelete">Connection Delete</option>
+          <option value="QueryExecution">Query Execution</option>
+        </select>
+        
+        <select id="operation-time-filter">
+          <option value="last-hour">Last Hour</option>
+          <option value="last-day">Last 24 Hours</option>
+          <option value="last-week">Last Week</option>
+          <option value="all-time">All Time</option>
+        </select>
+      </div>
+      
+      <div class="operation-charts">
+        <div class="chart-container">
+          <h3>Operation Duration</h3>
+          <canvas id="operation-duration-chart"></canvas>
+        </div>
+        
+        <div class="chart-container">
+          <h3>Operation Success Rate</h3>
+          <canvas id="operation-success-chart"></canvas>
+        </div>
+      </div>
+      
+      <div class="operations-table-container">
+        <h3>Operation Details</h3>
+        <table class="operations-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Duration (ms)</th>
+              <th>Status</th>
+              <th>Metadata</th>
+            </tr>
+          </thead>
+          <tbody id="operations-table-body">
+            <!-- Filled dynamically with JavaScript -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <!-- Vector Index Panel -->
+    <div class="panel" id="vector-index-panel">
+      <h2>Vector Index Visualization</h2>
+      <div class="vector-control-panel">
+        <div class="control-group">
+          <label for="vector-dimension-selector">Dimension Projection:</label>
+          <select id="vector-dimension-selector">
+            <option value="2d">2D</option>
+            <option value="3d">3D</option>
+          </select>
+        </div>
+        
+        <div class="control-group">
+          <label for="vector-index-type">Index Type:</label>
+          <select id="vector-index-type">
+            <option value="all">All</option>
+            <option value="hnsw">HNSW</option>
+            <option value="multi-vector">Multi-Vector</option>
+          </select>
+        </div>
+        
+        <div class="control-group">
+          <label for="vector-visualization-size">Sample Size:</label>
+          <input type="range" id="vector-visualization-size" min="100" max="5000" value="500">
+          <span id="vector-size-value">500 nodes</span>
+        </div>
+      </div>
+      
+      <div class="vector-visualization-container">
+        <div id="vector-visualization"></div>
+      </div>
+      
+      <div class="vector-metrics">
+        <div class="metric-group">
+          <h3>Performance Metrics</h3>
+          <div class="metric-item">
+            <span class="metric-label">Average Query Time:</span>
+            <span class="metric-value" id="avg-query-time">-</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Queries Per Second:</span>
+            <span class="metric-value" id="queries-per-second">-</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Index Size:</span>
+            <span class="metric-value" id="index-size">-</span>
+          </div>
+        </div>
+        
+        <div class="metric-group">
+          <h3>Index Structure</h3>
+          <div class="metric-item">
+            <span class="metric-label">Vector Count:</span>
+            <span class="metric-value" id="vector-count">-</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Dimension Size:</span>
+            <span class="metric-value" id="vector-dimensions">-</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Connection Density:</span>
+            <span class="metric-value" id="connection-density">-</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Background Tasks Panel -->
+    <div class="panel" id="background-tasks-panel">
+      <h2>Background Task Manager</h2>
+      <div class="task-controls">
+        <button id="pause-tasks-btn" class="control-btn">Pause Tasks</button>
+        <button id="resume-tasks-btn" class="control-btn">Resume Tasks</button>
+        <button id="clear-completed-btn" class="control-btn">Clear Completed</button>
+      </div>
+      
+      <div class="task-summary">
+        <div class="task-metric">
+          <div class="metric-label">Active Tasks</div>
+          <div class="metric-value" id="active-tasks-count">-</div>
+        </div>
+        <div class="task-metric">
+          <div class="metric-label">Pending Tasks</div>
+          <div class="metric-value" id="pending-tasks-count">-</div>
+        </div>
+        <div class="task-metric">
+          <div class="metric-label">Completed Tasks</div>
+          <div class="metric-value" id="completed-tasks-count">-</div>
+        </div>
+        <div class="task-metric">
+          <div class="metric-label">Failed Tasks</div>
+          <div class="metric-value" id="failed-tasks-count">-</div>
+        </div>
+      </div>
+      
+      <div class="tasks-table-container">
+        <h3>Task Queue</h3>
+        <table class="tasks-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Created</th>
+              <th>Duration</th>
+              <th>Progress</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-table-body">
+            <!-- Filled dynamically with JavaScript -->
+          </tbody>
+        </table>
+      </div>
+      
+      <div class="task-details-container" id="task-details">
+        <h3>Task Details</h3>
+        <div class="task-details-content">
+          <p>Select a task to view details</p>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Memory Usage Panel -->
+    <div class="panel" id="memory-usage-panel">
+      <h2>Memory Usage Analysis</h2>
+      <div class="memory-overview">
+        <div class="memory-chart-container">
+          <canvas id="memory-breakdown-chart"></canvas>
+        </div>
+        
+        <div class="memory-metrics">
+          <div class="memory-metric">
+            <div class="metric-label">Total Memory</div>
+            <div class="metric-value" id="total-memory-usage">-</div>
+          </div>
+          <div class="memory-metric">
+            <div class="metric-label">Vector Index</div>
+            <div class="metric-value" id="vector-index-memory">-</div>
+          </div>
+          <div class="memory-metric">
+            <div class="metric-label">Memory Nodes</div>
+            <div class="metric-value" id="memory-nodes-memory">-</div>
+          </div>
+          <div class="memory-metric">
+            <div class="metric-label">Background Tasks</div>
+            <div class="metric-value" id="background-tasks-memory">-</div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="memory-timeline">
+        <h3>Memory Usage Over Time</h3>
+        <canvas id="memory-timeline-chart"></canvas>
+      </div>
+      
+      <div class="memory-hotspots">
+        <h3>Memory Hotspots</h3>
+        <div id="memory-hotspots-visualization"></div>
+      </div>
+      
+      <div class="memory-recommendations">
+        <h3>Optimization Recommendations</h3>
+        <ul id="memory-recommendations-list">
+          <!-- Filled dynamically with JavaScript -->
+        </ul>
+      </div>
+    </div>
+    
+    <!-- Settings Panel -->
+    <div class="panel" id="settings-panel">
+      <h2>Inspector Settings</h2>
+      <div class="settings-section">
+        <h3>Data Collection</h3>
+        <div class="setting-item">
+          <label for="metrics-retention">Metrics Retention Period:</label>
+          <select id="metrics-retention">
+            <option value="1h">1 Hour</option>
+            <option value="1d" selected>1 Day</option>
+            <option value="1w">1 Week</option>
+            <option value="1m">1 Month</option>
+          </select>
+        </div>
+        
+        <div class="setting-item">
+          <label for="polling-interval">Polling Interval:</label>
+          <select id="polling-interval">
+            <option value="1">1 Second</option>
+            <option value="5" selected>5 Seconds</option>
+            <option value="15">15 Seconds</option>
+            <option value="30">30 Seconds</option>
+            <option value="60">1 Minute</option>
+          </select>
+        </div>
+        
+        <div class="setting-item checkbox">
+          <input type="checkbox" id="collect-detailed-metrics" checked>
+          <label for="collect-detailed-metrics">Collect Detailed Metrics</label>
+        </div>
+      </div>
+      
+      <div class="settings-section">
+        <h3>Visualization</h3>
+        <div class="setting-item">
+          <label for="theme-selector">Theme:</label>
+          <select id="theme-selector">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="auto" selected>Auto (System)</option>
+          </select>
+        </div>
+        
+        <div class="setting-item">
+          <label for="chart-animation">Chart Animation Speed:</label>
+          <select id="chart-animation">
+            <option value="fast">Fast</option>
+            <option value="normal" selected>Normal</option>
+            <option value="slow">Slow</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="settings-section">
+        <h3>Export & Integration</h3>
+        <div class="setting-item checkbox">
+          <input type="checkbox" id="enable-opentelemetry">
+          <label for="enable-opentelemetry">Enable OpenTelemetry Export</label>
+        </div>
+        
+        <div class="setting-item">
+          <label for="opentelemetry-endpoint">OpenTelemetry Endpoint:</label>
+          <input type="text" id="opentelemetry-endpoint" placeholder="http://localhost:4317">
+        </div>
+        
+        <div class="setting-item">
+          <button id="export-metrics-btn" class="btn">Export Metrics</button>
+          <button id="reset-metrics-btn" class="btn btn-warning">Reset All Metrics</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- All JavaScript functionality moved to static/js/inspector.js -->
+{% endblock %}

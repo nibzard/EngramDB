@@ -29,3 +29,10 @@ node_modules
 .vercel
 .next
 .turbo
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Runtime database output
+/serve/

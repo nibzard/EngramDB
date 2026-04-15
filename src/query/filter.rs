@@ -1,4 +1,5 @@
 use crate::core::{AttributeValue, MemoryNode};
+use chrono::{DateTime, Utc};
 
 /// Filter for memory node attributes
 #[derive(Debug, Clone)]
@@ -169,35 +170,63 @@ pub struct TemporalFilter {
 #[derive(Debug, Clone)]
 enum TemporalOperation {
     /// Created before a specific timestamp
-    Before(u64),
+    Before(DateTime<Utc>),
 
     /// Created after a specific timestamp
-    After(u64),
+    After(DateTime<Utc>),
 
     /// Created between two timestamps
-    Between(u64, u64),
+    Between(DateTime<Utc>, DateTime<Utc>),
 
-    /// Created after a relative time (seconds ago from now)
-    WithinLast(u64),
+    /// Created after a specific start time
+    WithinLast(DateTime<Utc>),
 }
 
 impl TemporalFilter {
-    /// Creates a filter for memories created before a timestamp
+    /// Creates a filter for memories created before a timestamp (u64 version for backward compatibility)
     pub fn before(timestamp: u64) -> Self {
+        use chrono::TimeZone;
+        let dt = Utc.timestamp_opt(timestamp as i64, 0).unwrap();
+        Self {
+            operation: TemporalOperation::Before(dt),
+        }
+    }
+
+    /// Creates a filter for memories created before a timestamp
+    pub fn before_datetime(timestamp: DateTime<Utc>) -> Self {
         Self {
             operation: TemporalOperation::Before(timestamp),
         }
     }
 
-    /// Creates a filter for memories created after a timestamp
+    /// Creates a filter for memories created after a timestamp (u64 version for backward compatibility)
     pub fn after(timestamp: u64) -> Self {
+        use chrono::TimeZone;
+        let dt = Utc.timestamp_opt(timestamp as i64, 0).unwrap();
+        Self {
+            operation: TemporalOperation::After(dt),
+        }
+    }
+
+    /// Creates a filter for memories created after a timestamp
+    pub fn after_datetime(timestamp: DateTime<Utc>) -> Self {
         Self {
             operation: TemporalOperation::After(timestamp),
         }
     }
 
-    /// Creates a filter for memories created between two timestamps
+    /// Creates a filter for memories created between two timestamps (u64 version for backward compatibility)
     pub fn between(start: u64, end: u64) -> Self {
+        use chrono::TimeZone;
+        let start_dt = Utc.timestamp_opt(start as i64, 0).unwrap();
+        let end_dt = Utc.timestamp_opt(end as i64, 0).unwrap();
+        Self {
+            operation: TemporalOperation::Between(start_dt, end_dt),
+        }
+    }
+
+    /// Creates a filter for memories created between two timestamps
+    pub fn between_datetime(start: DateTime<Utc>, end: DateTime<Utc>) -> Self {
         Self {
             operation: TemporalOperation::Between(start, end),
         }
@@ -205,12 +234,8 @@ impl TemporalFilter {
 
     /// Creates a filter for memories created within the last N seconds
     pub fn within_last(seconds: u64) -> Self {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        let start = now.saturating_sub(seconds);
+        let now = Utc::now();
+        let start = now - chrono::Duration::seconds(seconds as i64);
 
         Self {
             operation: TemporalOperation::WithinLast(start),

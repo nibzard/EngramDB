@@ -202,9 +202,9 @@ impl ThreadSafeDatabase {
         threshold: f32,
         connected_to: Option<Uuid>,
         relationship_type: Option<String>,
-    ) -> Result<Vec<(Uuid, f32)>> {
+    ) -> Result<Vec<crate::database::VectorSearchResult>> {
         match self.inner.read() {
-            Ok(db) => db.search_similar(
+            Ok(db) => db.search_similar_with_connections(
                 query_vector,
                 limit,
                 threshold,
@@ -215,6 +215,27 @@ impl ThreadSafeDatabase {
                 "Failed to acquire read lock".to_string(),
             )),
         }
+    }
+    
+    /// Legacy version of search_similar that returns tuples for backward compatibility
+    pub fn search_similar_legacy(
+        &self,
+        query_vector: &[f32],
+        limit: usize,
+        threshold: f32,
+        connected_to: Option<Uuid>,
+        relationship_type: Option<String>,
+    ) -> Result<Vec<(Uuid, f32)>> {
+        let results = self.search_similar(
+            query_vector, 
+            limit, 
+            threshold, 
+            connected_to, 
+            relationship_type
+        )?;
+        
+        // Convert VectorSearchResult to tuple form
+        Ok(results.into_iter().map(|r| (r.id, r.similarity)).collect())
     }
 
     /// Returns the number of memories in the database

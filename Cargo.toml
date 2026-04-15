@@ -5,6 +5,7 @@ edition = "2021"
 description = "EngramDB - A specialized database for agent memory systems"
 authors = ["Nikola <nikola@example.com>"]
 license = "MIT"
+default-run = "engramdb-server"
 
 [[bin]]
 name = "engramdb-cli"

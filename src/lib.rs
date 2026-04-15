@@ -4,9 +4,11 @@
 //! This library provides efficient storage, retrieval, and querying of
 //! agent memories using a unified memory representation model.
 
+pub mod background;
 pub mod core;
 pub mod database;
 pub mod embeddings;
+pub mod monitoring;
 pub mod query;
 pub mod storage;
 pub mod utils;
@@ -44,6 +46,10 @@ pub mod error {
         /// Error related to vector operations
         #[error("Vector error: {0}")]
         Vector(String),
+        
+        /// Error related to embedding operations
+        #[error("Embedding error: {0}")]
+        Embedding(String),
 
         /// Error related to serialization/deserialization
         #[error("Serialization error: {0}")]
@@ -61,3 +67,10 @@ pub mod error {
 
 /// Result type for EngramDB operations
 pub type Result<T> = std::result::Result<T, error::EngramDbError>;
+
+// Implement From for various error types
+impl From<embeddings::EmbeddingError> for error::EngramDbError {
+    fn from(err: embeddings::EmbeddingError) -> Self {
+        error::EngramDbError::Embedding(err.to_string())
+    }
+}

@@ -6,7 +6,6 @@ use engramdb::{
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Duration;
-use uuid::Uuid;
 
 /// Test scenario: Load test with concurrent operations
 ///
@@ -33,7 +32,8 @@ fn test_thread_safety_concurrent_operation_load() -> Result<()> {
     let initial_nodes = 20;
 
     // Create database
-    let db = Arc::new(ThreadSafeDatabase::in_memory_with_hnsw());
+    // Use a simple in-memory database for tests
+    let db = Arc::new(ThreadSafeDatabase::in_memory());
 
     // Set up initial data
     println!("Setting up initial test data...");
@@ -74,7 +74,13 @@ fn test_thread_safety_concurrent_operation_load() -> Result<()> {
 
             for _ in 0..operations_per_thread {
                 // Pick a random ID to read
-                let idx = (thread_id + thread::current().id().as_u64() as usize) % ids_clone.len();
+                // Use a simpler way to get a pseudo-random index without using thread ID
+                let idx = (thread_id
+                    + std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .subsec_nanos() as usize)
+                    % ids_clone.len();
                 let id = ids_clone[idx];
 
                 // Read the node
@@ -310,6 +316,7 @@ fn test_thread_safety_concurrent_operation_load() -> Result<()> {
 /// verifies that the database properly handles them.
 #[test]
 fn test_thread_safety_deadlock_prevention() -> Result<()> {
+    // Use a simple in-memory database for tests
     let db = Arc::new(ThreadSafeDatabase::in_memory());
 
     // Create some initial data
@@ -391,8 +398,8 @@ fn test_thread_safety_deadlock_prevention() -> Result<()> {
     });
 
     // Wait for both threads - if we get deadlocks, this will hang
-    let result1 = handle1.join().expect("Thread 1 panicked")?;
-    let result2 = handle2.join().expect("Thread 2 panicked")?;
+    let _result1 = handle1.join().expect("Thread 1 panicked")?;
+    let _result2 = handle2.join().expect("Thread 2 panicked")?;
 
     // If we got here, no deadlock occurred
     Ok(())
@@ -404,7 +411,6 @@ fn test_thread_safety_deadlock_prevention() -> Result<()> {
 /// storage, and verifies that they can all see the same data.
 #[test]
 fn test_thread_safety_shared_storage() -> Result<()> {
-    use std::path::Path;
     use tempfile::tempdir;
 
     // Create a temporary directory for our test database
@@ -413,7 +419,7 @@ fn test_thread_safety_shared_storage() -> Result<()> {
 
     // Create a database and add some data
     {
-        let db = ThreadSafeDatabase::file_based_with_hnsw(&db_path)?;
+        let db = ThreadSafeDatabase::file_based(&db_path)?;
 
         // Add some test data
         for i in 0..5 {
